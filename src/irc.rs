@@ -343,16 +343,18 @@ where
     }
 }
 
+// think of us as Arc, should follow it's rule for Send
+
 unsafe impl<T, Tag, P> Send for Irc<T, Tag, P>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    T: IrcItem<Tag, P> + Send + Sync,
+    P: Pointer<Target = T> + Send,
 {
 }
 unsafe impl<T, Tag, P> Sync for Irc<T, Tag, P>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    T: IrcItem<Tag, P> + Send + Sync,
+    P: Pointer<Target = T> + Send + Sync,
 {
 }
 
