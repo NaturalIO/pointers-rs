@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+## [0.3.2]
+
+### Fixed
+
+- irc: Fix Send/Sync rule according to Arc (in case of wrapping `Cell` as T)
+
 ## [0.3.1]
 
 ### Fixed
