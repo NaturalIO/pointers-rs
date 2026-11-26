@@ -265,6 +265,20 @@ where
     pub fn get_mut(this: &mut Self) -> Option<&mut T> {
         if this.is_unique() { Some(unsafe { this.inner.as_mut() }) } else { None }
     }
+
+    /// If the ref count of Irc is 1, then unwrap and return the inner P;
+    /// otherwise return None.
+    #[inline]
+    pub fn into_inner(this: Self) -> Option<P> {
+        if this.is_unique() {
+            let p = this.inner.as_ptr();
+            core::mem::forget(this);
+            Some(unsafe { P::from_raw(p) })
+        } else {
+            // auto drop
+            None
+        }
+    }
 }
 
 impl<T, Tag, P> Irc<T, Tag, P>

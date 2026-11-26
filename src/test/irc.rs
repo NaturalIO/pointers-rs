@@ -133,6 +133,22 @@ fn test_make_mut() {
 }
 
 #[test]
+fn test_into_inner() {
+    reset_alive_count();
+    {
+        let irc = Irc::new(TestItem::new(0));
+        assert!(Irc::into_inner(irc).is_some());
+    }
+    assert_eq!(alive_count(), 0);
+    {
+        let irc = Irc::new(TestItem::new(0));
+        let _irc = irc.clone();
+        assert!(Irc::into_inner(irc).is_none());
+    }
+    assert_eq!(alive_count(), 0);
+}
+
+#[test]
 fn test_multithread_count() {
     reset_alive_count();
     {
