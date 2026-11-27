@@ -6,16 +6,16 @@
 //!
 //! This crate provide traits for generic coding:
 //!
-//! - [Pointer] trait:
+//! - [Pointer](Pointer) trait:
 //!   - raw pointers: `*const T`, `*mut T`, `NonNull<T>`,
 //!   - owned: `Box<T>`,
 //!   - multiple-ownership:
 //!     - `Rc<T>`, `Arc<T>`
 //!     - [WaitGroupZeroGuard](https://docs.rs/crossfire/latest/crossfire/waitgroup/struct.WaitGroupZeroGuard.html):  see the doc in `crossfire` crate
 //!
-//! - [CloneablePointer] trait: like `Rc<T>`, `Arc<T>`, that allow increase strong count of raw pointer.
+//! - [CloneablePointer](CloneablePointer) trait: like `Rc<T>`, `Arc<T>`, [`Irc<T>`](irc::Irc), that allow increase strong count of raw pointer.
 //!
-//! - [SmartPointer]: type that has `new()` method
+//! - [SmartPointer](SmartPointer): type that has `new()` method
 //!
 //! ## PointerSpinLock
 //!

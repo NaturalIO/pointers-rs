@@ -454,3 +454,16 @@ where
         p
     }
 }
+
+impl<T: IrcItem<Tag, P>, Tag, P> crate::CloneablePointer for Irc<T, Tag, P>
+where
+    T: IrcItem<Tag, P>,
+    P: Pointer<Target = T>,
+{
+    #[inline]
+    unsafe fn from_raw_and_clone(p: *const Self::Target) -> Self {
+        let this = unsafe { Self::from_raw(p) };
+        this.get_inner().counter().fetch_add(1u8.into(), Relaxed);
+        this
+    }
+}

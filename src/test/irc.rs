@@ -1,6 +1,6 @@
 use super::{CounterI32, alive_count, reset_alive_count};
-use crate::Pointer;
 use crate::irc::*;
+use crate::{CloneablePointer, Pointer};
 use alloc::sync::Arc;
 use core::sync::atomic::AtomicUsize;
 use std::thread;
@@ -226,7 +226,8 @@ fn test_from_into_raw() {
         assert_eq!(alive_count(), 1);
         let _irc1 = unsafe { Irc::from_raw(irc1_p) };
         let _irc2 = unsafe { Irc::from_raw(irc2_p) };
-        assert_eq!(irc.strong_count(), 3);
+        let _irc3 = unsafe { Irc::from_raw_and_clone(irc2_p) };
+        assert_eq!(irc.strong_count(), 4);
         assert_eq!(alive_count(), 1);
     }
     assert_eq!(alive_count(), 0);
