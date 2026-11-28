@@ -111,6 +111,11 @@ pub trait Pointer: Sized {
     unsafe fn from_raw(p: *const Self::Target) -> Self;
 
     fn into_raw(self) -> *const Self::Target;
+
+    #[inline(always)]
+    fn into_non_null(self) -> NonNull<Self::Target> {
+        unsafe { NonNull::new_unchecked(self.into_raw() as *mut Self::Target) }
+    }
 }
 
 pub trait CloneablePointer: Pointer + Clone {
