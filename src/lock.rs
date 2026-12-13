@@ -83,16 +83,17 @@ impl<P: Pointer> PointerSpinLock<P> {
         Self { p: AtomicUsize::new(node.into_raw() as usize), _phan: Default::default() }
     }
 
+    /// return pointer without lock flag, for the next try
     #[inline]
     fn _try_lock(&self, p: usize) -> Result<*mut P::Target, usize> {
         if p != 0 {
             if p & LOCK_FLAG == 0 {
                 match self.p.compare_exchange(p, p | LOCK_FLAG, AcqRel, Acquire) {
                     Ok(_) => Ok(p as *mut P::Target),
-                    Err(_p) => Err(_p ^ LOCK_FLAG),
+                    Err(_p) => Err(_p & !LOCK_FLAG),
                 }
             } else {
-                Err(p ^ LOCK_FLAG)
+                Err(p & !LOCK_FLAG)
             }
         } else {
             Err(0)
@@ -154,7 +155,7 @@ impl<P: Pointer> PointerSpinLock<P> {
                     }
                 }
             } else {
-                cur ^= LOCK_FLAG;
+                cur &= !LOCK_FLAG;
                 if !back.spin() {
                 } else {
                     std::thread::yield_now();
