@@ -105,7 +105,7 @@ use core::sync::atomic::{
 /// you must make sure they don't have overlapped Counter fields.
 pub unsafe trait IrcItem<Tag = (), P = Box<Self>>: Sized + Send + Sync
 where
-    <Self::Counter as Atomic>::Type: From<u8> + Into<usize> + PartialEq,
+    <Self::Counter as Atomic>::Type: From<u8> + PartialEq,
     P: Pointer<Target = Self>,
 {
     /// The type of counter
@@ -121,8 +121,8 @@ where
     fn on_drop(_this: P) {}
 
     #[inline]
-    fn strong_count(&self) -> usize {
-        self.counter().load(Relaxed).into()
+    fn strong_count(&self) -> <Self::Counter as Atomic>::Type {
+        self.counter().load(Relaxed)
     }
 }
 
