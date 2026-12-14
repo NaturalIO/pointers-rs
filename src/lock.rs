@@ -130,10 +130,7 @@ impl<P: Pointer> PointerSpinLock<P> {
                 }
             }
         };
-        return Some(PointerSpinGuard {
-            p: ManuallyDrop::new(unsafe { P::from_raw(p) }),
-            inner: self,
-        });
+        Some(PointerSpinGuard { p: ManuallyDrop::new(unsafe { P::from_raw(p) }), inner: self })
     }
 
     #[inline]
@@ -194,7 +191,7 @@ impl<P: Pointer> PointerSpinLock<P> {
     ///
     /// For the only writer thread, you can bypass the lock to get reference
     #[inline]
-    pub unsafe fn as_ref_bypass<'a>(&'a self) -> Option<&'a P::Target> {
+    pub unsafe fn as_ref_bypass(&self) -> Option<&P::Target> {
         let p = self.p.load(Relaxed) & (!LOCK_FLAG);
         if p != 0 { Some(unsafe { &*(p as *const P::Target) }) } else { None }
     }
