@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+## [0.6.0] - 2026-12-14
+
+### [Changed]
+
+- irc: Change IrcItem definition: `IrcItem<P, Tag>`, P & Tag still have
+  default type.
+
+- irc: Change Irc definition: `Irc<P, Tag>`.
+  we remove the T param, the type of P cannot be omitted.
+  Tag still have default type.
+
+- irc: Rename `Irc::with_unchecked()` to Irc::from_unchecked()`
+
 ## [0.5.0] - 2026-12-14
 
 ### Fixed
