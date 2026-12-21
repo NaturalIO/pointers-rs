@@ -77,7 +77,7 @@ impl ArcTestItem {
     }
 }
 
-unsafe impl IrcItem<(), Arc<ArcTestItem>> for ArcTestItem {
+unsafe impl IrcItem<Arc<ArcTestItem>, ()> for ArcTestItem {
     type Counter = AtomicUsize;
     fn counter(&self) -> &Self::Counter {
         &self.counter
@@ -89,7 +89,7 @@ fn test_basic() {
     reset_alive_count();
     {
         let item = TestItemUsize::new(10);
-        let irc1 = Irc::<_, _, _>::new(item);
+        let irc1 = Irc::<Box<_>, _>::new(item);
         assert_eq!(irc1.value.value, 10);
         assert_eq!(irc1.strong_count(), 1usize);
         assert!(irc1.is_unique());
@@ -114,7 +114,7 @@ fn test_arc_underlayer() {
     reset_alive_count();
     {
         let item = ArcTestItem::new(10);
-        let irc1 = Irc::<ArcTestItem, (), Arc<ArcTestItem>>::new(item);
+        let irc1 = Irc::<Arc<ArcTestItem>, ()>::new(item);
         assert_eq!(irc1.value.value, 10);
         assert_eq!(irc1.strong_count(), 1);
         assert!(irc1.is_unique());
@@ -134,7 +134,7 @@ fn test_arc_underlayer() {
 #[test]
 fn test_get_mut() {
     reset_alive_count();
-    let mut irc = Irc::<_, _, _>::new(TestItemI32::new(10));
+    let mut irc = Irc::<Box<_>, _>::new(TestItemI32::new(10));
     assert!(Irc::get_mut(&mut irc).is_some());
 
     let _irc2 = irc.clone();
@@ -144,7 +144,7 @@ fn test_get_mut() {
 #[test]
 fn test_make_mut() {
     reset_alive_count();
-    let mut irc = Irc::<_, _, _>::new(TestItemUsize::new(10));
+    let mut irc = Irc::<Box<_>, _>::new(TestItemUsize::new(10));
 
     // Unique, no clone
     {
@@ -173,12 +173,12 @@ fn test_make_mut() {
 fn test_into_inner() {
     reset_alive_count();
     {
-        let irc = Irc::<_, _, _>::new(TestItemU64::new(0));
+        let irc = Irc::<Box<_>, _>::new(TestItemU64::new(0));
         assert!(Irc::into_inner(irc).is_some());
     }
     assert_eq!(alive_count(), 0);
     {
-        let irc = Irc::new(TestItemUsize::new(0));
+        let irc = Irc::<Box<_>>::new(TestItemUsize::new(0));
         let _irc = irc.clone();
         assert!(Irc::into_inner(irc).is_none());
     }
@@ -189,7 +189,7 @@ fn test_into_inner() {
 fn test_multithread_count() {
     reset_alive_count();
     {
-        let irc = Irc::new(TestItemUsize::new(0));
+        let irc = Irc::<Box<_>>::new(TestItemUsize::new(0));
         let mut handles = vec![];
 
         for _ in 0..10 {
@@ -217,7 +217,7 @@ fn test_multithread_count() {
 fn test_multithread_drop() {
     reset_alive_count();
     {
-        let irc = Irc::new(TestItemUsize::new(0));
+        let irc = Irc::<Box<TestItemUsize>>::new(TestItemUsize::new(0));
         let mut handles = vec![];
         for _ in 0..10 {
             let irc_clone = irc.clone();
@@ -239,7 +239,7 @@ fn test_multithread_drop() {
 #[test]
 fn test_drop_all() {
     reset_alive_count();
-    let irc = Irc::new(TestItemUsize::new(0));
+    let irc = Irc::<Box<TestItemUsize>>::new(TestItemUsize::new(0));
     let mut clones = vec![];
     for _ in 0..100 {
         clones.push(irc.clone());
@@ -254,16 +254,16 @@ fn test_drop_all() {
 #[test]
 fn test_from_into_raw() {
     {
-        let irc = Irc::new(TestItemUsize::new(0));
+        let irc = Irc::<Box<TestItemUsize>>::new(TestItemUsize::new(0));
         let irc_1 = irc.clone();
         let irc_2 = irc.clone();
         let irc1_p = irc_1.into_raw();
         let irc2_p = irc_2.into_raw();
         assert_eq!(irc.strong_count(), 3);
         assert_eq!(alive_count(), 1);
-        let _irc1 = unsafe { Irc::from_raw(irc1_p) };
-        let _irc2 = unsafe { Irc::from_raw(irc2_p) };
-        let _irc3 = unsafe { Irc::from_raw_and_clone(irc2_p) };
+        let _irc1 = unsafe { Irc::<Box<_>>::from_raw(irc1_p) };
+        let _irc2 = unsafe { Irc::<Box<_>>::from_raw(irc2_p) };
+        let _irc3 = unsafe { Irc::<Box<_>>::from_raw_and_clone(irc2_p) };
         assert_eq!(irc.strong_count(), 4);
         assert_eq!(alive_count(), 1);
     }

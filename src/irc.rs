@@ -49,7 +49,7 @@
 //!     done_tx: Option<oneshot::TxOneshot<Box<MyItem>>>,
 //! }
 //!
-//! // The default parameter Tag=(), P=Box<Self>
+//! // short form for `IrcItem<P=Box<Self>, Tag=()>`
 //! unsafe impl IrcItem for MyItem {
 //!     type Counter = AtomicUsize;
 //!     fn counter(&self) -> &Self::Counter {
@@ -71,7 +71,7 @@
 //! });
 //!
 //! // Convert from Box to Irc, which does not have additional allocation.
-//! let item = Irc::from(boxed_item);
+//! let item = Irc::<Box<_>, _>::from(boxed_item);
 //! thread::spawn(move || {
 //!     thread::sleep(Duration::from_secs(1));
 //!     item.is_done.store(true, Ordering::SeqCst);
@@ -103,7 +103,7 @@ use core::sync::atomic::{
 /// Tag is for distinguish multiple Irc from the same Inner type.
 /// When implement multiple types of Irc from the same object,
 /// you must make sure they don't have overlapped Counter fields.
-pub unsafe trait IrcItem<Tag = (), P = Box<Self>>: Sized + Send + Sync
+pub unsafe trait IrcItem<P = Box<Self>, Tag = ()>: Sized + Send + Sync
 where
     <Self::Counter as Atomic>::Type: From<u8> + PartialEq,
     P: Pointer<Target = Self>,
@@ -129,44 +129,44 @@ where
 /// Intrusive reference counter, which support conversion between `P`.
 ///
 /// It does not support weak reference.
-pub struct Irc<T, Tag = (), P = Box<T>>
+pub struct Irc<P, Tag = ()>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
-    inner: NonNull<T>,
-    _phan: PhantomData<fn(&Tag, &P)>,
+    inner: NonNull<P::Target>,
+    _phan: PhantomData<fn(&P, Tag)>,
 }
 
-impl<T, Tag, P> Irc<T, Tag, P>
+impl<P, Tag> Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: SmartPointer<Target = T>,
+    P: SmartPointer,
+    P::Target: IrcItem<P, Tag>,
 {
     /// Wrap a stack value T inside P with Irc.
     ///
     /// The counter will be reset to 1 on initialization.
     #[inline]
-    pub fn new(inner: T) -> Self {
+    pub fn new(inner: P::Target) -> Self {
         Self::from(P::new(inner))
     }
 }
 
-impl<T: IrcItem<Tag, P>, Tag, P> SmartPointer for Irc<T, Tag, P>
+impl<P, Tag> SmartPointer for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: SmartPointer<Target = T>,
+    P: SmartPointer,
+    P::Target: IrcItem<P, Tag>,
 {
     #[inline]
-    fn new(inner: T) -> Self {
+    fn new(inner: P::Target) -> Self {
         Irc::new(inner)
     }
 }
 
-impl<T, Tag, P> From<P> for Irc<T, Tag, P>
+impl<P, Tag> From<P> for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
     /// Convert a [Pointer] containing `T` into Irc.
     ///
@@ -175,19 +175,19 @@ where
     fn from(inner: P) -> Self {
         inner.as_ref().counter().store(1u8.into(), Relaxed);
         Self {
-            inner: unsafe { NonNull::new_unchecked(inner.into_raw() as *mut T) },
+            inner: unsafe { NonNull::new_unchecked(inner.into_raw() as *mut P::Target) },
             _phan: Default::default(),
         }
     }
 }
 
-impl<T, Tag, P> Irc<T, Tag, P>
+impl<P, Tag> Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
     #[inline(always)]
-    fn get_inner(&self) -> &T {
+    fn get_inner(&self) -> &P::Target {
         unsafe { self.inner.as_ref() }
     }
 
@@ -196,16 +196,16 @@ where
         this.inner == other.inner
     }
 
-    /// Wrap a [Pointer] containing `T` with Irc.
+    /// Wrap a [Pointer] with Irc.
     ///
     /// # Safety
     ///
     /// The counter will be increase by 1, but the previous value is not checked
     #[inline]
-    pub unsafe fn with_unchecked(inner: P) -> Self {
+    pub unsafe fn from_unchecked(inner: P) -> Self {
         inner.as_ref().counter().fetch_add(1u8.into(), Relaxed);
         Self {
-            inner: unsafe { NonNull::new_unchecked(inner.into_raw() as *mut T) },
+            inner: unsafe { NonNull::new_unchecked(inner.into_raw() as *mut P::Target) },
             _phan: Default::default(),
         }
     }
@@ -231,7 +231,7 @@ where
     ///     counter: AtomicUsize,
     /// }
     ///
-    /// unsafe impl IrcItem<Tag> for MyItem {
+    /// unsafe impl IrcItem<Box<Self>, Tag> for MyItem {
     ///     type Counter = AtomicUsize;
     ///     fn counter(&self) -> &Self::Counter {
     ///         &self.counter
@@ -239,7 +239,7 @@ where
     /// }
     ///
     /// // Create a new Irc
-    /// let irc1 = Irc::<_, Tag>::new(MyItem { value: 10, counter: AtomicUsize::new(0) });
+    /// let irc1 = Irc::<Box<_>, Tag>::new(MyItem { value: 10, counter: AtomicUsize::new(0) });
     /// assert_eq!(irc1.value, 10);
     /// assert!(irc1.is_unique());
     ///
@@ -262,7 +262,7 @@ where
     ///
     /// It can return None even when only one reference left
     #[inline]
-    pub fn get_mut(this: &mut Self) -> Option<&mut T> {
+    pub fn get_mut(this: &mut Self) -> Option<&mut P::Target> {
         if this.is_unique() { Some(unsafe { this.inner.as_mut() }) } else { None }
     }
 
@@ -281,10 +281,10 @@ where
     }
 }
 
-impl<T, Tag, P> Irc<T, Tag, P>
+impl<P, Tag> Irc<P, Tag>
 where
-    T: IrcItem<Tag, P> + Clone,
-    P: SmartPointer<Target = T>,
+    P: SmartPointer,
+    P::Target: IrcItem<P, Tag> + Clone,
 {
     /// The Cow function, the same as `Arc::make_mut()`
     ///
@@ -306,14 +306,14 @@ where
     ///     }
     /// }
     ///
-    /// unsafe impl IrcItem<Tag> for MyItem {
+    /// unsafe impl IrcItem<Box<Self>, Tag> for MyItem {
     ///     type Counter = AtomicUsize;
     ///     fn counter(&self) -> &Self::Counter {
     ///         &self.counter
     ///     }
     /// }
     ///
-    /// let mut irc1 = Irc::<_, Tag>::new(MyItem { value: 10, counter: AtomicUsize::new(0) });
+    /// let mut irc1 = Irc::<Box<_>, Tag>::new(MyItem { value: 10, counter: AtomicUsize::new(0) });
     /// let irc2 = irc1.clone();
     ///
     /// // This will clone the inner item because it's shared
@@ -324,7 +324,7 @@ where
     /// assert_eq!(irc2.value, 10);
     /// ```
     #[inline]
-    pub fn make_mut(this: &mut Self) -> &mut T {
+    pub fn make_mut(this: &mut Self) -> &mut P::Target {
         if !this.is_unique() {
             let cloned_item = this.get_inner().clone();
             let mut new_irc = Self::new(cloned_item);
@@ -334,48 +334,48 @@ where
     }
 }
 
-impl<T, Tag, P> Deref for Irc<T, Tag, P>
+impl<P, Tag> Deref for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
-    type Target = T;
+    type Target = P::Target;
     #[inline(always)]
     fn deref(&self) -> &Self::Target {
         self.get_inner()
     }
 }
 
-impl<T, Tag, P> AsRef<T> for Irc<T, Tag, P>
+impl<P, Tag> AsRef<P::Target> for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
     #[inline(always)]
-    fn as_ref(&self) -> &T {
+    fn as_ref(&self) -> &P::Target {
         self.get_inner()
     }
 }
 
 // think of us as Arc, should follow it's rule for Send
 
-unsafe impl<T, Tag, P> Send for Irc<T, Tag, P>
+unsafe impl<P, Tag> Send for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P> + Send + Sync,
-    P: Pointer<Target = T> + Send,
+    P: Pointer + Send,
+    P::Target: IrcItem<P, Tag> + Send + Sync,
 {
 }
-unsafe impl<T, Tag, P> Sync for Irc<T, Tag, P>
+unsafe impl<P, Tag> Sync for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P> + Send + Sync,
-    P: Pointer<Target = T> + Send + Sync,
+    P: Pointer + Send + Sync,
+    P::Target: IrcItem<P, Tag> + Send + Sync,
 {
 }
 
-impl<T, Tag, P> Clone for Irc<T, Tag, P>
+impl<P, Tag> Clone for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
     #[inline]
     fn clone(&self) -> Self {
@@ -384,10 +384,10 @@ where
     }
 }
 
-impl<T, Tag, P> Drop for Irc<T, Tag, P>
+impl<P, Tag> Drop for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
     #[inline]
     fn drop(&mut self) {
@@ -396,16 +396,16 @@ where
             if (*p).counter().fetch_sub(1u8.into(), Release) == 1u8.into() {
                 fence(Acquire);
                 let inner = P::from_raw(p);
-                IrcItem::<Tag, P>::on_drop(inner);
+                IrcItem::<P, Tag>::on_drop(inner);
             }
         }
     }
 }
 
-impl<T, Tag, P> fmt::Debug for Irc<T, Tag, P>
+impl<P, Tag> fmt::Debug for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P> + fmt::Debug,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag> + fmt::Debug,
 {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -413,10 +413,10 @@ where
     }
 }
 
-impl<T, Tag, P> fmt::Display for Irc<T, Tag, P>
+impl<P, Tag> fmt::Display for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P> + fmt::Display,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag> + fmt::Display,
 {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -424,12 +424,12 @@ where
     }
 }
 
-impl<T: IrcItem<Tag, P>, Tag, P> Pointer for Irc<T, Tag, P>
+impl<P, Tag> Pointer for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
-    type Target = T;
+    type Target = P::Target;
 
     #[inline]
     fn as_ref(&self) -> &Self::Target {
@@ -455,10 +455,10 @@ where
     }
 }
 
-impl<T: IrcItem<Tag, P>, Tag, P> crate::CloneablePointer for Irc<T, Tag, P>
+impl<P, Tag> crate::CloneablePointer for Irc<P, Tag>
 where
-    T: IrcItem<Tag, P>,
-    P: Pointer<Target = T>,
+    P: Pointer,
+    P::Target: IrcItem<P, Tag>,
 {
     #[inline]
     unsafe fn from_raw_and_clone(p: *const Self::Target) -> Self {
